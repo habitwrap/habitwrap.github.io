@@ -2,7 +2,7 @@
 
 App that lets you track habits, add reminders, keep track of your meetings and calendar, and gives you a monthly review.
 
-**Open the app:** https://habitwrap.github.io/Habit-Tracker-App/
+**Open the app:** https://habitwrap.github.io/
 
 ## What it does
 
@@ -26,7 +26,7 @@ App that lets you track habits, add reminders, keep track of your meetings and c
 
 Without signing in, everything you enter stays on your own device. Nothing personal is in this repository. Use *Profile > Save a backup* to keep a copy.
 
-The app can also keep several devices the same through *Continue with Google*. This is off until `js/config.js` is filled in. Signed-in data is kept in a Firebase database, where `firestore.rules` lets each person open only their own records. Period days stay on the device unless the person chooses to copy them.
+The app can also keep several devices the same through *Continue with Google*. Signed-in data is kept in a Firebase database, where `firestore.rules` lets each person open only their own records. Period days stay on the device unless the person chooses to copy them.
 
 Reminders show while the app is open. To be reminded when it is closed, use *Add to Google Calendar* on a meeting or to-do.
 

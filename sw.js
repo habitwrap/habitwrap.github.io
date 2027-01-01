@@ -1,5 +1,5 @@
 // Newest files when online, saved copies when offline.
-const CACHE = 'habit-tracker-3';
+const CACHE = 'habit-tracker-4';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/forms.js', 'js/wrap.js', 'js/quotes.js', 'js/config.js', 'js/records.js', 'js/cloud.js', 'fonts/figtree-latin-wght-normal.woff2', 'fonts/gabarito-latin-wght-normal.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('habit-tracker-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
