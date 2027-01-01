@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each person can open only their own records, and only the documents the app uses.
+    match /users/{uid}/data/{part} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && part.matches('main|m-[0-9]{4}|s-[0-9a-f]')
+        && request.resource.data.keys().hasOnly(['r']) && request.resource.data.r is map;
+    }
+  }
+}

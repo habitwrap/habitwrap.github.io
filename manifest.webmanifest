@@ -1,6 +1,6 @@
 {
-  "name": "Habit Tracker",
-  "short_name": "Habits",
+  "name": "HabitWrap",
+  "short_name": "HabitWrap",
   "description": "Calendar, to-dos, habits, activity timer and monthly review.",
   "id": "./",
   "start_url": "./",

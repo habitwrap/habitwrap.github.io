@@ -2,7 +2,7 @@
 import * as C from './core.js';
 import { $, esc, sheet, field, select, btn, toast, fmt } from './ui.js';
 import { uid } from './store.js';
-import { habitsOf, actsOf, monthBar, weekdays } from './views.js';
+import { habitsOf, actsOf, monthBar, weekdays, cloudLine } from './views.js';
 
 const foot = (...b) => `<div class="foot">${b.join('')}</div>`;
 const nice = k => fmt(C.day(k), { weekday: 'short', day: 'numeric', month: 'short' });
@@ -173,3 +173,16 @@ export const hidden = X => {
   const { S } = X, L = [...habitsOf(S, true).filter(h => h.archived).map(h => ['habit', h]), ...actsOf(S, true).filter(a => a.archived).map(a => ['activity', a])];
   sheet('Hidden habits and activities', L.length ? L.map(([k, x]) => `<button type="button" class="pr" data-act="${k}" data-id="${x.id}"><span>${esc(x.name)}</span><span>Open</span></button>`).join('') : '<p class="sub">Nothing is hidden.</p>', { cancel: 'Close' });
 };
+
+export const account = (X, c, unsent) => {
+  const p = X.S.profile;
+  sheet('Your account', `<p>${esc(c.email)}</p><p class="sub" role="status">${esc(cloudLine(c, unsent))}</p>` +
+    (p.gender === 'female' ? `<label class="check"><input type="checkbox" id="f-period" ${p.syncPeriod ? 'checked' : ''}>Also copy my period days to my other devices</label><p class="sub">When this is off, period days never leave this device.</p>` : '') +
+    '<p class="sub">Other people who use the app cannot open your data. The person who runs the app looks after the database, so they could technically see what is saved there.</p>', {
+    cancel: 'Close', extra: `<div class="foot">${btn('leave', 'Sign out', 'q')}${btn('leave', 'Sign out and clear this device', 'q', { clear: 1 })}</div>`
+  });
+  $('f-period')?.addEventListener('change', () => { p.syncPeriod = $('f-period').checked; X.save(); });
+};
+/** The account and this device both have something. */
+export const choose = c => sheet(c.has ? 'This account already has data' : 'Add what is on this device?', `<p>${esc(c.email)}</p><p>${c.has ? 'This device has its own habits and times too. What should happen to them?' : 'This device holds data from another account. Should it be added to this one?'}</p>` +
+  `<div class="list">${btn('link', c.has ? 'Combine both' : 'Yes, add it', '', { how: 'join' })}${btn('link', c.has ? 'Use only my account’s data' : 'No, start empty', 'q', { how: c.has ? 'account' : 'fresh' })}</div><p class="sub">${c.has ? 'The second choice removes' : 'Starting empty removes'} what is on this device now. If you are not sure, save a backup first in Profile.</p>`, { cancel: 'Decide later' });

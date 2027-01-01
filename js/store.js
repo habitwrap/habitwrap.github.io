@@ -3,7 +3,7 @@ const NAME = 'habit-tracker-v1';
 export const THEMES = [['teal', 'Calm teal'], ['blue', 'Clear blue'], ['plum', 'Soft plum'], ['sand', 'Warm sand'], ['night', 'Night']];
 export const fresh = () => ({
   v: 1,
-  profile: { name: '', gender: '', age: null, theme: 'teal', ready: false },
+  profile: { name: '', gender: '', age: null, theme: 'teal', ready: false, syncPeriod: false },
   cats: [{ id: 'general', name: 'General' }], // replaced by the person's own choice at sign-up
   habits: {}, marks: {}, days: {}, activities: { sleep: { name: 'Sleep', created: 0, archived: false } }, sessions: {}, timer: null, wrapped: '', todos: {}, meetings: {}
 });
@@ -15,7 +15,7 @@ const num = x => Number.isFinite(x) ? x : 0;
 export const clean = x => {
   if (!obj(x) || x.v !== 1) return null;
   const S = fresh(), p = obj(x.profile) ? x.profile : {};
-  S.profile = { name: str(p.name, 40), gender: ['male', 'female', 'none'].includes(p.gender) ? p.gender : '', age: Number.isInteger(p.age) && p.age > 0 && p.age < 121 ? p.age : null, theme: THEMES.some(t => t[0] === p.theme) ? p.theme : 'teal', ready: p.ready === true };
+  S.profile = { name: str(p.name, 40), gender: ['male', 'female', 'none'].includes(p.gender) ? p.gender : '', age: Number.isInteger(p.age) && p.age > 0 && p.age < 121 ? p.age : null, theme: THEMES.some(t => t[0] === p.theme) ? p.theme : 'teal', ready: p.ready === true, syncPeriod: p.syncPeriod === true };
   const cats = (Array.isArray(x.cats) ? x.cats : []).filter(c => obj(c) && /^[\w-]+$/.test(c.id) && c.name).map(c => ({ id: c.id, name: str(c.name, 30) }));
   if (cats.length) S.cats = cats;
   S.activities = keep(x.activities, a => a.name ? { name: str(a.name, 60), created: num(a.created), archived: a.archived === true } : null);
