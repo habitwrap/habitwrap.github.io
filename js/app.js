@@ -2,11 +2,12 @@ import * as C from './core.js';
 import * as F from './forms.js';
 import { $, I, toast, toastTap, closeSheet, sheet } from './ui.js';
 import { V, intro, readout, themeList } from './views.js';
+import { facts, slides } from './wrap.js';
 import { load, write, erase, clean, uid, onOtherTab } from './store.js';
 
 const TABS = [['calendar', 'Calendar'], ['todo', 'To-do'], ['habits', 'Habits'], ['timer', 'Timer'], ['review', 'Review']];
 let today = C.key(new Date());
-const ui = { view: 'calendar', step: 0, areas: [], cal: C.monthOf(today), calDay: today, day: today, ym: C.monthOf(today), pick: 'all', bar: null, notify: '' };
+const ui = { view: 'calendar', step: 0, areas: [], cal: C.monthOf(today), calDay: today, day: today, ym: C.monthOf(today), pick: 'all', bar: null, tab: 'main', notify: '' };
 const X = { S: load(), ui, get today() { return today; }, save, askNotify };
 const S = () => X.S;
 
@@ -32,7 +33,7 @@ function render() {
     for (const t of document.querySelectorAll('nav button')) t.dataset.go === ui.view ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current');
     for (const id of open) if ($(id)) $(id).open = true;
   }
-  if (focus && !$('sheet').open) $(focus)?.focus({ preventScroll: true });
+  if (focus && !$('sheet').open && !$('wrap').open) $(focus)?.focus({ preventScroll: true });
   tick();
 }
 function tick() {
@@ -70,6 +71,13 @@ const stop = () => {
   const e = Math.max(Date.now(), t.s + 1000), id = uid('s');
   s.sessions[id] = { a: t.a, s: t.s, e }; s.timer = null;
   toast(`Saved ${C.dur(e - t.s)} of ${s.activities[t.a].name}.`, 'Edit', () => S().sessions[id] && F.session(X, id));
+};
+
+let wrap = null;
+const drawWrap = () => {
+  const n = wrap.list.length, i = wrap.i, w = $('wrap'); w.dataset.tone = i % 3;
+  w.innerHTML = `<div class="prog" role="img" aria-label="Page ${i + 1} of ${n}">${wrap.list.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div><button type="button" class="x" data-act="wrapclose">Close</button><div class="slide" aria-live="polite">${wrap.list[i]}</div><div class="foot"><button type="button" class="btn q" data-act="slide" data-n="-1" ${i ? '' : 'disabled'}>Back</button><button type="button" class="btn" id="wrapnext" data-act="slide" data-n="1">${i === n - 1 ? 'Finish' : 'Next'}</button></div>`;
+  $('wrapnext').focus({ preventScroll: true });
 };
 
 const undoable = (text, change) => { const before = structuredClone(S()); change(S()); save(); toast(text, 'Undo', () => { X.S = before; save(); }); };
@@ -112,7 +120,16 @@ const A = {
   activity(d) { F.activity(X, d.id); }, session(d) { F.session(X, d.id); }, started() { F.started(X); },
   addactivity(d) { S().activities[uid('a')] = { name: d.name, created: Date.now(), archived: false }; save(); },
   toggle(d) { const was = S().timer?.a; stop(); if (was !== d.id) S().timer = { a: d.id, s: Date.now() }; save(); },
+  sleep() { F.sleep(X); },
   // review
+  tab(d) { ui.tab = d.id; ui.bar = null; render(); },
+  wrap(d) {
+    wrap = { list: slides(facts(S(), C.totals(S().sessions), d.ym, today), today), i: 0 };
+    if (d.ym === C.shiftMonth(C.monthOf(today), -1) && S().wrapped !== d.ym) { S().wrapped = d.ym; save(); }
+    drawWrap(); $('wrap').showModal();
+  },
+  slide(d) { const i = wrap.i + +d.n; if (i >= wrap.list.length) return $('wrap').close(); wrap.i = Math.max(0, i); drawWrap(); },
+  wrapclose() { $('wrap').close(); },
   month(d) { ui.ym = C.shiftMonth(ui.ym, +d.n); ui.bar = null; render(); },
   pick(d) { ui.pick = d.id; render(); }, bar(d) { ui.bar = +d.i; render(); },
   // shared
@@ -148,6 +165,8 @@ document.addEventListener('change', async e => {
 });
 document.addEventListener('mouseover', e => { const b = e.target.closest?.('[data-act=bar]'); if (b) $('read').textContent = readout(ui.vals, { ...ui, bar: +b.dataset.i }); });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('i-') && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.id === 'i-area' ? A.ownarea() : A.next(); } });
+$('wrap').addEventListener('keydown', e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (n && (n > 0 || wrap.i)) A.slide({ n }); });
+$('wrap').addEventListener('close', () => render());
 $('sheet').addEventListener('close', () => render());
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v !== ui.view) go(v); });
 onOtherTab(() => { X.S = load(); render(); });

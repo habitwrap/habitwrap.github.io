@@ -106,7 +106,26 @@ export const activity = (X, id) => {
 
 // A time left as it was keeps its exact seconds.
 const stamp = (k, hm, old) => old && C.key(new Date(old)) === k && C.hm(old) === hm ? old : C.at(k, hm);
+export const sleep = (X, id) => {
+  const { S, save, today } = X, s = id && S.sessions[id];
+  const span = () => {
+    const k = $('f-date').value, f = $('f-start').value, t = $('f-end').value; if (!k || !f || !t || f === t) return null;
+    const e = stamp(k, t, s?.e), b = stamp(f < t ? k : C.shift(k, -1), f, s?.s); return e > b ? { s: b, e } : null;
+  };
+  sheet(s ? 'Edit sleep' : 'Add sleep', `<p class="sub">Night sleep or a nap. A rough time is fine.</p><div class="two">${field('Fell asleep', 'f-start', 'type="time"', s ? C.hm(s.s) : '22:00')}${field('Woke up', 'f-end', 'type="time"', s ? C.hm(s.e) : '07:00')}</div>` + field('Day you woke up', 'f-date', `type="date" max="${today}"`, s ? C.key(new Date(s.e)) : today) + '<h3 id="f-len"></h3>', {
+    extra: s ? foot(btn('delete', 'Delete', 'q', { kind: 'sessions', id })) : '',
+    onOk() {
+      const x = span(); if (!x) return 'Please fill in both times and the day.';
+      if (x.e > Date.now() + 6e4) return 'The time you woke up is in the future. Please check it.';
+      if (Object.entries(S.sessions).some(([i, o]) => i !== id && o.a === C.SLEEP && o.s < x.e && x.s < o.e)) return 'You already added sleep for part of this time.';
+      S.sessions[id || uid('s')] = { a: C.SLEEP, ...x }; save(); toast(`Saved ${C.dur(x.e - x.s)} of sleep.`);
+    }
+  });
+  const show = () => { const x = span(); $('f-len').textContent = x ? `${C.dur(x.e - x.s)} of sleep` : ''; };
+  for (const i of ['f-date', 'f-start', 'f-end']) $(i).addEventListener('input', show); show();
+};
 export const session = (X, id) => {
+  if (id && X.S.sessions[id]?.a === C.SLEEP) return sleep(X, id);
   const { S, save, today } = X, s = id && S.sessions[id], a = s?.s ?? Math.max(Date.now() - 36e5, C.at(today, '00:00')), b = s?.e ?? Date.now();
   const A = actsOf(S, true).filter(x => !x.archived || x.id === s?.a);
   const span = () => {

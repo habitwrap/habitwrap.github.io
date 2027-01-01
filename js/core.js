@@ -28,10 +28,16 @@ export const dur = ms => {
 };
 export const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`; };
 
-/** { day: { activityId: ms } }. A session over midnight gives each day its own share. */
+/** Sleep is kept apart from the other activities, so it never fills their charts. */
+export const SLEEP = 'sleep';
+/** { day: ms }. Sleep belongs to the day you woke up; naps are added to it. */
+export const sleepTotals = sessions => { const T = {}; for (const s of Object.values(sessions)) if (s.a === SLEEP) { const k = key(new Date(s.e)); T[k] = (T[k] || 0) + s.e - s.s; } return T; };
+
+/** { day: { activityId: ms } } without sleep. A session over midnight gives each day its own share. */
 export const totals = sessions => {
   const T = {};
   for (const s of Object.values(sessions)) {
+    if (s.a === SLEEP) continue;
     for (let a = s.s; a < s.e;) {
       const d = new Date(a), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), b = Math.min(next, s.e), k = key(d);
       (T[k] ??= {})[s.a] = (T[k][s.a] || 0) + b - a;
@@ -88,3 +94,6 @@ export const googleLink = ({ title, date, start, end, link }) => {
   if (b <= a) b = at(shift(date, 1), end);
   return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${f(a)}/${f(b)}`, ...(link ? { location: link } : {}) });
 };
+/** Makes any typed text safe inside HTML. */
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export const fmt = (d, o) => d.toLocaleDateString(undefined, o);

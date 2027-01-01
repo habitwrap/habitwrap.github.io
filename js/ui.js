@@ -1,5 +1,6 @@
 export const $ = id => document.getElementById(id);
-export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+import { esc, fmt } from './core.js';
+export { esc, fmt };
 const ic = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const I = {
   calendar: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.5V6M16 2.5V6"/>'),
@@ -13,7 +14,6 @@ export const I = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
 };
 export const btn = (act, label, cls = '', data = {}) => `<button type="button" class="btn ${cls}" data-act="${act}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}>${esc(label)}</button>`;
-export const fmt = (d, o) => d.toLocaleDateString(undefined, o);
 export const time = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 let timer, run;

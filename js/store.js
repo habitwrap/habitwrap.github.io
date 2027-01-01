@@ -5,7 +5,7 @@ export const fresh = () => ({
   v: 1,
   profile: { name: '', gender: '', age: null, theme: 'teal', ready: false },
   cats: [{ id: 'general', name: 'General' }], // replaced by the person's own choice at sign-up
-  habits: {}, marks: {}, days: {}, activities: {}, sessions: {}, timer: null, todos: {}, meetings: {}
+  habits: {}, marks: {}, days: {}, activities: { sleep: { name: 'Sleep', created: 0, archived: false } }, sessions: {}, timer: null, wrapped: '', todos: {}, meetings: {}
 });
 const obj = x => x && typeof x === 'object' && !Array.isArray(x);
 const D = /^\d{4}-\d\d-\d\d$/, H = /^\d\d:\d\d$/, str = (x, n = 200) => typeof x === 'string' ? x.slice(0, n) : '';
@@ -19,7 +19,9 @@ export const clean = x => {
   const cats = (Array.isArray(x.cats) ? x.cats : []).filter(c => obj(c) && /^[\w-]+$/.test(c.id) && c.name).map(c => ({ id: c.id, name: str(c.name, 30) }));
   if (cats.length) S.cats = cats;
   S.activities = keep(x.activities, a => a.name ? { name: str(a.name, 60), created: num(a.created), archived: a.archived === true } : null);
-  S.habits = keep(x.habits, h => h.name ? { name: str(h.name, 60), cat: S.cats.some(c => c.id === h.cat) ? h.cat : S.cats[0].id, goal: h.goal >= 1 && h.goal <= 7 ? Math.round(h.goal) : 7, activity: S.activities[h.activity] ? h.activity : '', minutes: num(h.minutes), linkedFrom: D.test(h.linkedFrom) ? h.linkedFrom : '', created: num(h.created), archived: h.archived === true } : null);
+  S.activities.sleep = fresh().activities.sleep;
+  S.wrapped = /^\d{4}-\d\d$/.test(x.wrapped) ? x.wrapped : '';
+  S.habits = keep(x.habits, h => h.name ? { name: str(h.name, 60), cat: S.cats.some(c => c.id === h.cat) ? h.cat : S.cats[0].id, goal: h.goal >= 1 && h.goal <= 7 ? Math.round(h.goal) : 7, activity: h.activity !== 'sleep' && S.activities[h.activity] ? h.activity : '', minutes: num(h.minutes), linkedFrom: D.test(h.linkedFrom) ? h.linkedFrom : '', created: num(h.created), archived: h.archived === true } : null);
   S.marks = keep(x.marks, m => Object.fromEntries(Object.entries(m).filter(([k, v]) => D.test(k) && typeof v === 'boolean')));
   const ids = a => Array.isArray(a) ? a.filter(i => S.habits[i]) : null;
   S.days = Object.fromEntries(Object.entries(obj(x.days) ? x.days : {}).filter(([k, d]) => D.test(k) && obj(d)).map(([k, d]) => [k, { ...(ids(d.period) ? { period: ids(d.period) } : {}), ...(ids(d.rest) ? { rest: ids(d.rest) } : {}) }]));

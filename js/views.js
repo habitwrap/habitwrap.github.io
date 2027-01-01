@@ -2,11 +2,13 @@
 import * as C from './core.js';
 import { esc, I, btn, fmt, time } from './ui.js';
 import { THEMES } from './store.js';
+import { quoteFor } from './quotes.js';
+import { facts, compare, compareRows, mon } from './wrap.js';
 
 const AREAS = ['Health', 'Learning', 'Mind', 'Manifestation', 'Routine', 'Work', 'Family', 'Money', 'Home', 'Creativity'];
 const rows = o => Object.entries(o).map(([id, x]) => ({ id, ...x }));
 export const habitsOf = (S, all) => rows(S.habits).filter(h => all || !h.archived).sort((a, b) => a.created - b.created);
-export const actsOf = (S, all) => rows(S.activities).filter(a => all || !a.archived).sort((a, b) => a.created - b.created);
+export const actsOf = (S, all) => rows(S.activities).filter(a => a.id !== C.SLEEP && (all || !a.archived)).sort((a, b) => a.created - b.created);
 const long = k => fmt(C.day(k), { weekday: 'long', day: 'numeric', month: 'long' });
 const head = (title, b = '') => `<div class="head"><h2>${esc(title)}</h2>${b}</div>`;
 export const weekdays = () => Array.from({ length: 7 }, (_, i) => fmt(new Date(2024, 0, 1 + i), { weekday: 'short' }));
@@ -29,8 +31,22 @@ const timeCard = (name, x, vals, ym, today) => {
   return `<div class="cal"><h3>${esc(name)}</h3><p><span class="big">${C.dur(x.v)}</span><span>on ${x.d} day${x.d === 1 ? '' : 's'}, about ${C.dur(x.v / x.d)} each</span></p><div class="grid">${weekdays().map(w => `<span>${esc(w.slice(0, 2))}</span>`).join('')}${pads(ym)}${keys.map((k, i) => `<i class="${vals[i] ? 'd' : k > today ? 'off' : ''}" title="${vals[i] ? C.dur(vals[i]) : ''}">${i + 1}</i>`).join('')}</div><div class="weeks">${weeks.map(w => `<span>Week ${w.n}</span><div class="bar"><i style="width:${w.v / top * 100}%"></i></div><b>${w.v ? C.dur(w.v) : '0'}</b>`).join('')}</div></div>`;
 };
 
+const chart = (vals, ui) => {
+  const mx = Math.max(...vals), HR = 36e5, step = [3e5, 6e5, 9e5, 18e5, HR, 2 * HR, 3 * HR, 4 * HR, 6 * HR].find(s => mx <= s * 2) || 12 * HR;
+  ui.vals = vals;
+  return `<div class="cols"><u style="top:0"><span>${C.dur(step * 2)}</span></u><u style="top:50%"><span>${C.dur(step)}</span></u>${vals.map((v, i) => `<button type="button" id="b${i}" data-act="bar" data-i="${i}" aria-pressed="${ui.bar === i}" aria-label="Day ${i + 1}: ${C.dur(v)}"><i style="height:${v / step * 50}%"></i></button>`).join('')}</div><div class="ticks" aria-hidden="true">${vals.map((_, i) => `<span>${i === 0 || (i + 1) % 5 === 0 ? i + 1 : ''}</span>`).join('')}</div><p class="read" id="read" aria-live="polite">${esc(readout(vals, ui))}</p>`;
+};
+const sessionList = (S, ym, f) => `<details id="all"><summary>Every entry this month</summary><div class="list g">${rows(S.sessions).filter(s => f(s) && C.key(new Date(s.s)).startsWith(ym)).sort((a, b) => b.s - a.s).map(s => sessionRow(S, s, true)).join('')}</div></details>`;
+const sleepReview = (S, ui, today) => {
+  const Z = C.sleepTotals(S.sessions), ym = ui.ym, avg = m => { const v = C.monthKeys(m).map(k => Z[k] || 0).filter(Boolean); return { d: v.length, v: C.sum(v), a: v.length ? C.sum(v) / v.length : 0 }; };
+  const vals = C.monthKeys(ym).map(k => Z[k] || 0), x = avg(ym), p = avg(C.shiftMonth(ym, -1));
+  if (!x.d) return '<div class="empty"><h3>No sleep saved this month</h3><p>In Timer, tap “Add sleep” and enter when you fell asleep and when you woke up.</p></div>';
+  return `<section>${head(`${C.dur(x.a)} a day on average`)}${p.d ? `<p class="sub">In ${esc(mon(C.shiftMonth(ym, -1)))} it was ${C.dur(p.a)}.</p>` : ''}${chart(vals, ui)}</section><section><div class="cals">${timeCard('Sleep', x, vals, ym, today)}</div>${sessionList(S, ym, s => s.a === C.SLEEP)}</section>`;
+};
+
 export const V = {
-  calendar({ S, ui, today }) {
+  calendar({ S, T: TT, ui, today }) {
+    const last = C.shiftMonth(C.monthOf(today), -1), ready = S.wrapped !== last && facts(S, TT, last, today, false).any;
     const M = rows(S.meetings), T = rows(S.todos);
     const grid = C.monthKeys(ui.cal).map(k => {
       const m = M.filter(x => x.date === k).length, t = T.filter(x => x.date === k && !x.done).length;
@@ -38,7 +54,7 @@ export const V = {
     }).join('');
     const ms = M.filter(m => m.date === ui.calDay).sort((a, b) => a.start.localeCompare(b.start)), ts = T.filter(t => t.date === ui.calDay).sort(byWhen);
     return [`${monthBar(ui.cal, 'calmonth', 'h1')}<div class="pg">${weekdays().map(w => `<span>${esc(w.slice(0, 2))}</span>`).join('')}${pads(ui.cal)}${grid}</div>`,
-      `<section>${head(long(ui.calDay), btn('meeting', 'Add meeting'))}${ms.map(m => `<div class="slot"><time>${esc(time(C.at(m.date, m.start)))}</time><div><b>${esc(m.title)}</b><small>${esc(time(C.at(m.date, m.start)))} to ${esc(time(C.at(m.date, m.end)))}${m.remind != null ? `, reminder ${m.remind ? m.remind + ' min before' : 'at the start'}` : ''}</small>${m.link ? `<small>${esc(m.link.replace(/^https:\/\//, ''))}</small>` : ''}<div class="foot">${m.link ? `<a class="btn" href="${esc(m.link)}" target="_blank" rel="noopener noreferrer">Join meeting</a>` : ''}${btn('meeting', 'Edit', 'q', { id: m.id })}</div></div></div>`).join('') || '<p class="sub">No meetings on this day.</p>'}</section>${ts.length ? `<section>${head('To-dos on this day')}<div class="list g">${ts.map(t => todoRow(t, today)).join('')}</div></section>` : ''}`];
+      (ready ? `<button type="button" class="wrapcard" id="wrapgo" data-act="wrap" data-ym="${last}"><span><b>Your ${esc(mon(last))} wrap is ready</b>See what you did with your month</span>${I.right}</button>` : '') + `<section>${head(long(ui.calDay), btn('meeting', 'Add meeting'))}${ms.map(m => `<div class="slot"><time>${esc(time(C.at(m.date, m.start)))}</time><div><b>${esc(m.title)}</b><small>${esc(time(C.at(m.date, m.start)))} to ${esc(time(C.at(m.date, m.end)))}${m.remind != null ? `, reminder ${m.remind ? m.remind + ' min before' : 'at the start'}` : ''}</small>${m.link ? `<small>${esc(m.link.replace(/^https:\/\//, ''))}</small>` : ''}<div class="foot">${m.link ? `<a class="btn" href="${esc(m.link)}" target="_blank" rel="noopener noreferrer">Join meeting</a>` : ''}${btn('meeting', 'Edit', 'q', { id: m.id })}</div></div></div>`).join('') || '<p class="sub">No meetings on this day.</p>'}</section>${ts.length ? `<section>${head('To-dos on this day')}<div class="list g">${ts.map(t => todoRow(t, today)).join('')}</div></section>` : ''}`];
   },
 
   todo({ S, today }) {
@@ -67,15 +83,15 @@ export const V = {
   },
 
   timer({ S, T, today }) {
-    const A = actsOf(S), t = S.timer, now = T[today] || {}, L = rows(S.sessions).filter(s => C.key(new Date(s.s)) === today || C.key(new Date(s.e)) === today).sort((a, b) => b.s - a.s);
+    const A = actsOf(S), t = S.timer, zz = C.sleepTotals(S.sessions)[today], now = T[today] || {}, L = rows(S.sessions).filter(s => C.key(new Date(s.s)) === today || C.key(new Date(s.e)) === today).sort((a, b) => b.s - a.s);
     const ideas = ['Reading', 'Exercise', 'Studying', 'Cooking'].filter(n => !A.some(a => a.name === n)).map(n => `<button type="button" data-act="addactivity" data-name="${n}">${n}</button>`).join('');
     const ticks = Array.from({ length: 60 }, (_, i) => `<line x1="100" y1="${i % 5 ? 9 : 7}" x2="100" y2="${i % 5 ? 13 : 16}" transform="rotate(${i * 6} 100 100)" stroke="var(--soft)" stroke-width="${i % 5 ? 1 : 2.4}"/>`).join('');
     return [`<div class="hero"><div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="98" fill="var(--card)"/>${ticks}<circle id="arc" cx="100" cy="100" r="76" fill="none" stroke="var(--hot)" stroke-width="9" stroke-linecap="round" pathLength="60" stroke-dasharray="0 60" transform="rotate(-90 100 100)" opacity="0"/></svg><div><strong id="clk">0:00:00</strong><span>${t ? esc(S.activities[t.a].name) : 'Not running'}</span></div></div><div><div class="mid">${t ? btn('toggle', 'Stop and save', '', { id: t.a }) + btn('started', 'Change start', 'q') : A.length ? btn('session', 'Add past time') : ''}</div><p>${t ? `Started at ${esc(time(t.s))}. It keeps counting if you close the app.` : A.length ? 'Tap an activity below to start timing.' : 'Add an activity below, then tap it to start.'}</p></div></div>`,
-      `<section>${head('Activities', btn('activity', 'Add activity', 'q'))}${A.length ? `<div class="list g">${A.map(a => { const on = t?.a === a.id; return `<div class="row ${on ? 'live' : ''}"><button type="button" class="main" id="t${a.id}" data-act="toggle" data-id="${a.id}" aria-label="${on ? 'Stop' : 'Start'} ${esc(a.name)}"><span class="stamp">${on ? I.stop : I.play}</span><span><b>${esc(a.name)}</b><small>${now[a.id] ? C.dur(now[a.id]) + ' saved today' : 'Nothing saved today'}</small></span></button><button type="button" class="more" id="e${a.id}" data-act="activity" data-id="${a.id}" aria-label="Edit ${esc(a.name)}">${I.edit}</button></div>`; }).join('')}</div>${A.length < 3 ? `<div class="chips" style="margin-top:12px">${ideas}</div>` : ''}` : `<div class="empty"><h3>What do you want to time?</h3><p>Tap one to add it, or write your own.</p><div class="chips">${ideas}</div></div>`}</section>${L.length ? `<section>${head(`Today, ${C.dur(C.sum(now))}`, t ? btn('session', 'Add past time', 'q') : '')}<div class="list g">${L.map(s => sessionRow(S, s)).join('')}</div></section>` : ''}`];
+      `<section>${head('Activities', btn('activity', 'Add activity', 'q'))}${A.length ? `<div class="list g">${A.map(a => { const on = t?.a === a.id; return `<div class="row ${on ? 'live' : ''}"><button type="button" class="main" id="t${a.id}" data-act="toggle" data-id="${a.id}" aria-label="${on ? 'Stop' : 'Start'} ${esc(a.name)}"><span class="stamp">${on ? I.stop : I.play}</span><span><b>${esc(a.name)}</b><small>${now[a.id] ? C.dur(now[a.id]) + ' saved today' : 'Nothing saved today'}</small></span></button><button type="button" class="more" id="e${a.id}" data-act="activity" data-id="${a.id}" aria-label="Edit ${esc(a.name)}">${I.edit}</button></div>`; }).join('')}</div>${A.length < 3 ? `<div class="chips" style="margin-top:12px">${ideas}</div>` : ''}` : `<div class="empty"><h3>What do you want to time?</h3><p>Tap one to add it, or write your own.</p><div class="chips">${ideas}</div></div>`}</section><section>${head('Sleep', btn('sleep', 'Add sleep', 'q'))}<div class="row ${t?.a === C.SLEEP ? 'live' : ''}"><button type="button" class="main" id="tsleep" data-act="toggle" data-id="sleep" aria-label="${t?.a === C.SLEEP ? 'Stop' : 'Start'} sleep"><span class="stamp">${t?.a === C.SLEEP ? I.stop : I.play}</span><span><b>Sleep</b><small>${zz ? C.dur(zz) + ' today' : 'Night sleep or a nap'}</small></span></button></div></section>${L.length ? `<section>${head(C.sum(now) ? `Today, ${C.dur(C.sum(now))}` : 'Today', t ? btn('session', 'Add past time', 'q') : '')}<div class="list g">${L.map(s => sessionRow(S, s)).join('')}</div></section>` : ''}`];
   },
 
   review({ S, T, ui, today }) {
-    const ym = ui.ym, keys = C.monthKeys(ym), n = keys.length, female = S.profile.gender === 'female';
+    const ym = ui.ym, keys = C.monthKeys(ym), female = S.profile.gender === 'female';
     const H = habitsOf(S, true).map(h => ({ ...h, r: C.review(S, T, h.id, ym) })).filter(h => !h.archived || h.r.done);
     const order = S.cats.map(c => c.id); H.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat) || a.created - b.created);
     const cals = H.map(h => {
@@ -85,10 +101,13 @@ export const V = {
     const per = {}, days = keys.map(k => T[k] || {});
     for (const d of days) for (const [a, v] of Object.entries(d)) { (per[a] ??= { v: 0, d: 0 }).v += v; per[a].d++; }
     const P = Object.entries(per).sort((a, b) => b[1].v - a[1].v), pick = per[ui.pick] ? ui.pick : 'all';
-    const vals = days.map(d => pick === 'all' ? C.sum(d) : d[pick] || 0), mx = Math.max(...vals), HR = 36e5, step = [3e5, 6e5, 9e5, 18e5, HR, 2 * HR, 3 * HR, 4 * HR, 6 * HR].find(s => mx <= s * 2) || 12 * HR;
-    ui.vals = vals;
-    return [monthBar(ym, 'month', 'h1', { max: C.monthOf(today) }),
-      `<section>${head('Habit check-ins')}${H.length ? `<div class="cals">${cals}</div>` : '<p class="sub">Add a habit and its calendar appears here.</p>'}</section><section>${head('Timer check-ins' + (P.length ? ', ' + C.dur(P.reduce((a, x) => a + x[1].v, 0)) : ''))}${P.length ? `<div class="cals">${P.map(([a, x]) => timeCard(S.activities[a].name, x, keys.map(k => T[k]?.[a] || 0), ym, today)).join('')}</div>` + `<h3 style="margin-top:28px">Time per day</h3><div class="chips" style="margin-top:10px">${[['all', 'All'], ...P.map(([a]) => [a, S.activities[a].name])].map(([id, nm]) => `<button type="button" id="k${id}" data-act="pick" data-id="${id}" aria-pressed="${pick === id}">${esc(nm)}</button>`).join('')}</div><div class="cols"><u style="top:0"><span>${C.dur(step * 2)}</span></u><u style="top:50%"><span>${C.dur(step)}</span></u>${vals.map((v, i) => `<button type="button" id="b${i}" data-act="bar" data-i="${i}" aria-pressed="${ui.bar === i}" aria-label="Day ${i + 1}: ${C.dur(v)}"><i style="height:${v / step * 50}%"></i></button>`).join('')}</div><div class="ticks" aria-hidden="true">${vals.map((_, i) => `<span>${i === 0 || (i + 1) % 5 === 0 ? i + 1 : ''}</span>`).join('')}</div><p class="read" id="read" aria-live="polite">${esc(readout(vals, ui))}</p><details id="all"><summary>All sessions this month</summary><div class="list g">${rows(S.sessions).filter(s => C.key(new Date(s.s)).startsWith(ym)).sort((a, b) => b.s - a.s).map(s => sessionRow(S, s, true)).join('')}</div></details>` : '<p class="sub">Time you save in Timer is added up here.</p>'}</section>`];
+    const f = facts(S, T, ym, today), c = compare(f), past = ym < C.monthOf(today);
+    const top = monthBar(ym, 'month', 'h1', { max: C.monthOf(today) }) + `<div class="chips tabs">${[['main', 'Check-ins'], ['sleep', 'Sleep']].map(([id, t]) => `<button type="button" id="tab-${id}" data-act="tab" data-id="${id}" aria-pressed="${ui.tab === id}">${t}</button>`).join('')}</div>`;
+    if (ui.tab === 'sleep') return [top, sleepReview(S, ui, today)];
+    const quote = `<blockquote>${esc(quoteFor(today))}</blockquote>`;
+    return [top, quote + (f.any ? `<button type="button" class="wrapcard" id="wrapgo" data-act="wrap" data-ym="${ym}"><span><b>${past ? `Your ${esc(mon(ym))} wrap` : `${esc(mon(ym))} so far`}</b>${past ? 'See what you did with your month' : 'A look at the month up to today'}</span>${I.right}</button>` : '') +
+      `<section>${head('Habit check-ins')}${H.length ? `<div class="cals">${cals}</div>` : '<p class="sub">Add a habit and its calendar appears here.</p>'}</section><section>${head('Timer check-ins' + (P.length ? ', ' + C.dur(P.reduce((a, x) => a + x[1].v, 0)) : ''))}${P.length ? `<div class="cals">${P.map(([a, x]) => timeCard(S.activities[a].name, x, keys.map(k => T[k]?.[a] || 0), ym, today)).join('')}</div><h3 style="margin-top:28px">Time per day</h3><div class="chips" style="margin-top:10px">${[['all', 'All'], ...P.map(([a]) => [a, S.activities[a].name])].map(([id, nm]) => `<button type="button" id="k${id}" data-act="pick" data-id="${id}" aria-pressed="${pick === id}">${esc(nm)}</button>`).join('')}</div>${chart(days.map(d => pick === 'all' ? C.sum(d) : d[pick] || 0), ui)}${sessionList(S, ym, x => x.a !== C.SLEEP)}` : '<p class="sub">Time you save in Timer is added up here.</p>'}</section>` +
+      (f.prev && f.any ? `<section>${head(`${mon(f.prev.ym)} and ${mon(ym)}`)}<div class="cals">${c.time.length ? `<div class="cal"><h3>Time</h3>${compareRows(f, c.time, v => v ? C.dur(v) : '0')}</div>` : ''}${c.habits.length ? `<div class="cal"><h3>Habit check-ins</h3>${compareRows(f, c.habits, v => v)}</div>` : ''}</div></section>` : '')];
   },
 
   profile({ S, ui }) {

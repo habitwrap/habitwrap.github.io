@@ -11,6 +11,9 @@ App that lets you track habits, add reminders, keep track of your meetings and c
 - **Habits:** a week sheet with your own categories, weekly goals, rest days and period days
 - **Timer:** start and stop an activity, or add past time by hand. A timer can tick a habit for you
 - **Review:** monthly check-ins for every habit, and the time spent on every activity
+- **Monthly wrap:** the story of your month, compared with the month before, and what to improve next
+- **Sleep:** hours only, in its own Review tab, so it never hides your other activities
+- **Daily quote:** a new line every day, written for this app
 - **Themes:** five to choose from
 
 ## Install it
@@ -35,5 +38,7 @@ No build step and no dependencies. `npm start` serves the app on http://localhos
 | `js/store.js` | Saving, loading and checking data |
 | `js/views.js` | The five screens, Profile and sign-up |
 | `js/forms.js` | The sheets that add and edit things |
+| `js/wrap.js` | The monthly wrap and comparisons |
+| `js/quotes.js` | The daily lines |
 | `js/app.js` | Taps, timer and start-up |
 | `sw.js` | Offline use |
